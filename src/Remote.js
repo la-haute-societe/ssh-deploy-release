@@ -1,20 +1,20 @@
-const {Client}    = require('ssh2');
-const fs          = require('fs');
-const exec        = require('child_process').exec;
-const async       = require('async');
-const path        = require('path');
-const shellEscape = require('any-shell-escape');
-const utils       = require('./utils');
-const cliProgress = require('cli-progress');
-const chalk       = require('chalk');
-const humanFormat = require('human-format');
+import { Client }   from 'ssh2';
+import fs           from 'node:fs';
+import childProcess from 'node:child_process';
+import async        from 'async';
+import path         from 'node:path';
+import shellEscape  from 'any-shell-escape';
+import utils        from './utils.js';
+import cliProgress  from 'cli-progress';
+import chalk        from 'chalk';
+import humanFormat  from 'human-format';
 
 
 /**
  * Remote
  * @type {{}}
  */
-module.exports = class {
+export default class Remote {
     constructor(options, logger, onError) {
         this.options = options;
         this.logger  = logger;
@@ -71,6 +71,7 @@ module.exports = class {
 
             if (error) {
                 this.onError(command, error);
+                return;
             }
 
             stream.stderr.on('data', data => {
@@ -173,31 +174,35 @@ module.exports = class {
     synchronize(src, target, synchronizedFolder, done) {
         const source     = src + '/';
         const fullTarget = this.options.username + '@' + this.options.host + ':' + synchronizedFolder;
-        const escapedUsername = shellEscape(this.options.username);
 
-        // Construct rsync command
-        let remoteShell = '';
+        // Construct the remote shell used by rsync
+        // Secrets are passed to sshpass using the SSHPASS environment variable, never on the command line
+        const remoteShell = ['ssh', '-l', this.options.username, '-p', this.options.port, '-o', 'StrictHostKeyChecking=no'];
+        let secret        = null;
 
         // Use password
-        if (this.options.password != '') {
-            const escapedPassword = shellEscape(this.options.password);
-            remoteShell = `--rsh='sshpass -p "${escapedPassword}" ssh -l ${escapedUsername} -p ${this.options.port} -o StrictHostKeyChecking=no'`;
+        if (this.options.password) {
+            secret = this.options.password;
+            remoteShell.unshift('sshpass', '-e');
         }
 
         // Use privateKey
         else if (this.options.privateKeyFile != null) {
-            const escapedPrivateKeyFile = shellEscape(this.options.privateKeyFile);
+            remoteShell.push('-i', this.options.privateKeyFile);
 
-            let passphrase = '';
             if (this.options.passphrase) {
-                passphrase = `sshpass -p'${(shellEscape(this.options.passphrase))}' -P"assphrase for key"`;
+                secret = this.options.passphrase;
+                remoteShell.unshift('sshpass', '-e', '-P', 'assphrase for key');
             }
-
-            remoteShell = `--rsh='${passphrase} ssh -l ${escapedUsername} -i ${escapedPrivateKeyFile} -p ${this.options.port} -o StrictHostKeyChecking=no'`;
         }
 
         // Excludes
-        const excludes = this.options.exclude.map(path => `--exclude=${shellEscape(path)}`);
+        const excludes = this.options.exclude.map(path => shellEscape(`--exclude=${path}`));
+
+        // Additional options : string (shell syntax) or array
+        const rsyncOptions = Array.isArray(this.options.rsyncOptions)
+            ? this.options.rsyncOptions.map(option => shellEscape(option))
+            : [this.options.rsyncOptions];
 
         // Compression
         let compression = this.options.compression !== false ? '--compress': '';
@@ -208,21 +213,23 @@ module.exports = class {
         // Concat
         const synchronizeCommand = [
             'rsync',
-            remoteShell,
-            ...this.options.rsyncOptions,
+            shellEscape('--rsh=' + remoteShell.map(quoteRsyncArgument).join(' ')),
+            ...rsyncOptions,
             compression,
             ...excludes,
             '--delete-excluded',
             '-a',
             '--stats',
             '--delete',
-            source,
-            fullTarget
-        ].join(' ');
+            shellEscape(source),
+            shellEscape(fullTarget),
+        ].filter(part => part !== '').join(' ');
+
+        const env = secret === null ? process.env : { ...process.env, SSHPASS: secret };
 
         // Exec !
         this.logger.debug(`Local command : ${synchronizeCommand}`);
-        exec(synchronizeCommand, (error, stdout, stderr) => {
+        childProcess.exec(synchronizeCommand, { env }, (error, stdout, stderr) => {
 
             if (error) {
                 this.logger.fatal(error);
@@ -351,4 +358,21 @@ module.exports = class {
             });
         });
     }
-};
+}
+
+
+/**
+ * Quote an argument of the rsync --rsh option
+ * rsync splits this option on spaces, and supports single and double quotes (but not backslashes)
+ * @param argument
+ * @returns {string}
+ */
+function quoteRsyncArgument(argument) {
+    argument = String(argument);
+
+    if (/^[\w@%+=:,.\/-]+$/.test(argument)) {
+        return argument;
+    }
+
+    return argument.includes('"') ? `'${argument}'` : `"${argument}"`;
+}

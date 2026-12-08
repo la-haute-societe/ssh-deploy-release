@@ -1,56 +1,57 @@
 {
-  "version": "4.0.0",
+  "version": "5.0.0",
   "name": "ssh-deploy-release",
-  "description": "Deploy release on remote server over ssh.",
+  "description": "Deploy releases over SSH with rsync, archive ZIP / TAR, symlinks, SCP",
+  "keywords": [
+    "deploy",
+    "deployment",
+    "release",
+    "ssh",
+    "sftp",
+    "rsync",
+    "rollback"
+  ],
   "author": {
     "name": "La Haute Société",
-    "url": "http://www.lahautesociete.com",
+    "url": "https://www.lahautesociete.com",
     "email": "dev@lahautesociete.com"
   },
-  "repository": "https://github.com/la-haute-societe/ssh-deploy-release",
+  "homepage": "https://github.com/la-haute-societe/ssh-deploy-release#readme",
+  "bugs": "https://github.com/la-haute-societe/ssh-deploy-release/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/la-haute-societe/ssh-deploy-release.git"
+  },
   "license": "MIT",
-  "main": "dist/ssh-deploy-release.js",
-  "babel": {
-    "presets": [
-      [
-        "@babel/preset-env",
-        {
-          "targets": {
-            "node": "8"
-          }
-        }
-      ]
-    ]
+  "type": "module",
+  "main": "src/ssh-deploy-release.js",
+  "exports": {
+    ".": "./src/ssh-deploy-release.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22.17.0"
+  },
+  "scripts": {
+    "test": "node --test 'tests/*.spec.js'",
+    "test:e2e": "docker compose -f tests/e2e/compose.yaml run --rm --build runner; status=$?; docker compose -f tests/e2e/compose.yaml down; exit $status"
   },
   "dependencies": {
     "any-shell-escape": "^0.1.1",
-    "archiver": "^3.0.3",
-    "async": "^3.1.0",
-    "chai": "^4.2.0",
-    "chalk": "^2.4.2",
-    "cli-progress": "^3.3.1",
-    "extend": "^3.0.2",
-    "filesize": "^4.1.2",
-    "human-format": "^0.10.1",
-    "lodash": "^4.17.15",
-    "moment": "^2.24.0",
-    "ora": "^3.4.0",
-    "ssh2": "^1.10.0"
+    "async": "^3.2.6",
+    "chalk": "^6.0.1",
+    "cli-progress": "^3.12.0",
+    "human-format": "^1.4.0",
+    "ora": "^10.0.0",
+    "ssh2": "^1.17.0",
+    "tar": "^8.1.5",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
-    "@babel/cli": "^7.5.5",
-    "@babel/core": "^7.5.5",
-    "@babel/node": "^7.5.5",
-    "@babel/preset-env": "^7.5.5",
-    "@babel/register": "^7.5.5",
-    "jsdom": "^15.1.1",
-    "jsdom-global": "^3.0.2",
-    "mocha": "^6.2.0",
-    "sinon": "^7.3.2"
-  },
-  "scripts": {
-    "prepare": "npm run build",
-    "test": "mocha --require @babel/register tests/**/*.spec.js",
-    "build": "npx babel src --out-dir dist"
+    "sinon": "^22.1.0",
+    "yauzl": "^3.4.0"
   }
 }

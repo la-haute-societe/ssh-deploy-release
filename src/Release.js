@@ -1,10 +1,10 @@
-const path = require('path');
+import path from 'node:path';
 
 /**
  * Release
  * @type {{}}
  */
-module.exports = class {
+export default class Release {
 
     constructor(options, defaultOptions) {
         this.options        = options;
@@ -47,4 +47,4 @@ module.exports = class {
     }
 
 
-};
+}

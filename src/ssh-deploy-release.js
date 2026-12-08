@@ -1,18 +1,17 @@
-const async = require('async');
-const path  = require('path');
-const fs    = require('fs');
-const _     = require('lodash');
+import async from 'async';
+import path  from 'node:path';
+import fs    from 'node:fs';
 
-const Options  = require('./Options');
-const Release  = require('./Release');
-const Remote   = require('./Remote');
-const Archiver = require('./Archiver');
+import Options  from './Options.js';
+import Release  from './Release.js';
+import Remote   from './Remote.js';
+import Archiver from './Archiver.js';
 
-const logger = require('./logger');
-const utils  = require('./utils');
+import logger from './logger.js';
+import utils  from './utils.js';
 
 
-module.exports = class {
+export default class SshDeployRelease {
     constructor(options) {
         this.options = new Options(options).get();
         this.release = new Release(this.options, Options.defaultOptions());
@@ -63,6 +62,27 @@ module.exports = class {
 
 
     /**
+     * Create the final callback of a task series
+     * On error: log it, close the connection and pass it to the user callback
+     * @param done
+     * @returns {Function}
+     */
+    onSeriesEnd(done) {
+        return (error) => {
+            if (error) {
+                this.logger.error(String(error));
+
+                if (this.remote.connection) {
+                    this.remote.connection.end();
+                }
+            }
+
+            done(error || null);
+        };
+    }
+
+
+    /**
      * Deploy release
      */
     deployRelease(done) {
@@ -90,11 +110,7 @@ module.exports = class {
             this.remoteCleanupTask.bind(this),
             this.deleteLocalArchiveTask.bind(this),
             this.closeConnectionTask.bind(this),
-        ], function (err, result) {
-            // TODO: Consider calling this.closeConnectionTask() here to ensure it's closed even if an error occurs in the series
-            // TODO: Handle the case where err isn't null
-            done();
-        });
+        ], this.onSeriesEnd(done));
     }
 
 
@@ -116,11 +132,7 @@ module.exports = class {
             this.onAfterRollbackTask.bind(this),
             this.onAfterRollbackExecuteTask.bind(this),
             this.closeConnectionTask.bind(this),
-        ], (err, result) => {
-            // TODO: Consider calling this.closeConnectionTask() here to ensure it's closed even if an error occurs in the series
-            // TODO: Handle the case where err isn't null
-            done();
-        });
+        ], this.onSeriesEnd(done));
 
     }
 
@@ -145,11 +157,7 @@ module.exports = class {
             this.connectToRemoteTask.bind(this),
             this.removeReleaseTask.bind(this),
             this.closeConnectionTask.bind(this),
-        ], function (err, result) {
-            // TODO: Consider calling this.closeConnectionTask() here to ensure it's closed even if an error occurs in the series
-            // TODO: Handle the case where err isn't null
-            done();
-        });
+        ], this.onSeriesEnd(done));
     }
 
 
@@ -187,7 +195,8 @@ module.exports = class {
             this.options.archiveType,
             this.options.archiveName,
             this.options.localPath,
-            this.options.exclude
+            this.options.exclude,
+            this.options.compression
         );
 
         archiver.compress(
@@ -198,8 +207,7 @@ module.exports = class {
             },
             (err) => {
                 spinner.stop();
-                logger.error('Error while compressing');
-                throw err;
+                logger.fatal('Error while compressing : ' + err);
             }
         )
     }
@@ -215,7 +223,7 @@ module.exports = class {
         }
 
         if (typeof this.options.onBeforeConnect !== 'function') {
-            console.error('options.onBeforeConnect must be a function. Please refer to the documentation.');
+            done(new Error('options.onBeforeConnect must be a function. Please refer to the documentation.'));
             return;
         }
 
@@ -226,7 +234,7 @@ module.exports = class {
           this.options,
           this.logger,
           (command, error) => {
-              this.logger.fatal('Connection error', command, error);
+              this.logger.fatal(`Unable to execute "${command}" : ${error}`);
           }
         );
 
@@ -276,10 +284,7 @@ module.exports = class {
             this.options,
             this.logger,
             (command, error) => {
-                this.logger.error('Connection error', command, error);
-
-                // Clean up remote release + close connection
-                //    this.removeReleaseTask(this.closeConnectionTask(done));
+                this.logger.fatal(`Unable to execute "${command}" : ${error}`);
             }
         );
 
@@ -332,7 +337,7 @@ module.exports = class {
 
         this.remote.upload(
             this.options.archiveName,
-            `${this.release.path}/${this.options.archiveName}`,
+            path.posix.join(this.release.path, path.basename(this.options.archiveName)),
             (error) => {
                 if (error) {
                     logger.fatal(error);
@@ -383,7 +388,7 @@ module.exports = class {
         this.logger.subhead('Decompress archive on remote');
         let spinner = this.logger.startSpinner('Decompressing');
 
-        const archivePath = path.posix.join(this.release.path, this.options.archiveName);
+        const archivePath = path.posix.join(this.release.path, path.basename(this.options.archiveName));
         const untarMap    = {
             'zip': "unzip -q " + archivePath + " -d " + this.release.path + "/",
             'tar': "tar -xvf " + archivePath + " -C " + this.release.path + "/ --warning=no-timestamp",
@@ -749,17 +754,18 @@ module.exports = class {
      * @param archiveName
      * @param localPath
      * @param exclude
+     * @param compression
      * @returns {Archiver}
      */
-    createArchiver(archiveType, archiveName, localPath, exclude) {
+    createArchiver(archiveType, archiveName, localPath, exclude, compression) {
         return new Archiver(
             archiveType,
             archiveName,
             localPath,
-            exclude
+            exclude,
+            compression
         );
     }
-    ;
 
 
     /**
@@ -792,7 +798,7 @@ module.exports = class {
 
         this.remote.getPenultimateRelease()
             .then(penultimateReleasePath => {
-                penultimateReleasePath = penultimateReleasePath.trim().replace(new RegExp(`^${this.options.deployPath}/?${this.options.releasesFolder}/?`), '');
+                penultimateReleasePath = path.posix.basename(penultimateReleasePath.trim());
                 this.logger.ok(penultimateReleasePath);
                 this.penultimateReleaseName = penultimateReleasePath;
                 done();
@@ -820,6 +826,7 @@ module.exports = class {
             (err, exitCode, exitSignal, stdout, stderr) => {
                 if (err) {
                     done(err);
+                    return;
                 }
 
                 this.logger.ok(`Renamed to ${newPreviousReleaseName}`);
@@ -842,4 +849,8 @@ module.exports = class {
     onAfterRollbackExecuteTask(done) {
         this.middlewareCallbackExecuteLegacy('onAfterRollback', done);
     }
-};
+}
+
+
+// Allow CommonJS consumers to use `require('ssh-deploy-release')` directly
+export { SshDeployRelease as 'module.exports' };

@@ -1,4 +1,4 @@
-module.exports = {
+export default {
 
     /**
      * Return upwardPath from downwardPath
@@ -11,11 +11,6 @@ module.exports = {
     },
 
 
-    /**
-     * Realpath
-     * @param path
-     * @returns {string}
-     */
     /**
      * Realpath
      * @param path

@@ -1,15 +1,17 @@
 # ssh-deploy-release
 
-[![NPM version](https://badge.fury.io/js/ssh-deploy-release.svg)](https://badge.fury.io/js/deployator)
-![npm (tag)](https://img.shields.io/npm/v/ssh-deploy-release/beta)
-![](https://img.shields.io/npm/dm/ssh-deploy-release.svg)
+[![npm version](https://img.shields.io/npm/v/ssh-deploy-release.svg)](https://www.npmjs.com/package/ssh-deploy-release)
+[![npm beta version](https://img.shields.io/npm/v/ssh-deploy-release/beta.svg)](https://www.npmjs.com/package/ssh-deploy-release?activeTab=versions)
+[![npm downloads](https://img.shields.io/npm/dm/ssh-deploy-release.svg)](https://www.npmjs.com/package/ssh-deploy-release)
+[![Node.js version](https://img.shields.io/node/v/ssh-deploy-release.svg)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/npm/l/ssh-deploy-release.svg)](LICENSE)
 
-> Deploy releases over SSH with rsync, archive ZIP / TAR, symlinks, SCP ...
+> Deploy releases over SSH with rsync, archive ZIP / TAR, symlinks, SFTP...
 
+Each deployment creates a new release folder on the remote server, then switches a symbolic link to it.
+Previous releases are kept, so you can roll back instantly.
 
-Example :
-
-````
+```
 /deployPath
     |
     ├── www --> symlink to ./releases/<currentRelease>
@@ -21,94 +23,138 @@ Example :
     |       ├── ...
     |       └── logs --> symlink to shared/logs
     |
-    ├── synchronized --> folder synchronized with rsync 
+    ├── synchronized --> folder synchronized with rsync
     |
     └── shared
-        └── logs                    
-````
+        └── logs
+```
+
+Looking for a command line interface? Use [deployator](https://github.com/la-haute-societe/deployator).
 
 
+## Table of contents
+
+- [Features](#features)
+- [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
 - [Options](#options)
+- [Callbacks](#callbacks)
 - [Known issues](#known-issues)
 - [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+
+## Features
+
+- Two deployment modes: **archive** (tar.gz or zip, uploaded with SFTP) or **synchronize** (rsync)
+- Atomic switch to the new release using a symbolic link
+- Shared folders between releases (logs, uploads...)
+- Automatic cleanup of old releases
+- Rollback to the previous release
+- Hooks to execute commands on the remote server before / after each step
+- Authentication with password, private key (with passphrase), ssh-agent or a custom connection (bastion...)
+
+
+## Requirements
+
+- **Node.js 22.17 or later** (Node.js 26 LTS recommended)
+- On the **remote server**: a Linux (or UNIX-like) system with `tar` (GNU tar), `unzip` (zip archives only)
+  and `rsync` (synchronize mode only)
+- On the **local machine**, synchronize mode only: `rsync`, `ssh`, and `sshpass` when using a password
+  or a private key passphrase
+
+Due to how the deployment process is implemented on the remote environment (using shell command execution),
+Windows servers are not supported.
 
 
 ## Installation
 
-`npm install ssh-deploy-release`
-
+```sh
+npm install ssh-deploy-release
+```
 
 
 ## Usage
 
+The package can be used both as an ES module and from CommonJS.
+
+```js
+import Deployer from 'ssh-deploy-release';
+// or: const Deployer = require('ssh-deploy-release');
+```
+
+Each method accepts an optional callback. It is called with `null` on success, or with an error if a step failed
+(the connection is then closed).
+Errors from remote commands and connection failures are considered fatal: they are logged, and the process exits
+with code `1`.
+
+
 ### Deploy release
 
-````js
-const Application = require('ssh-deploy-release');
+```js
+import Deployer from 'ssh-deploy-release';
 
-const options = {
-    localPath: 'src',
-    host: 'my.server.com',
-    username: 'username',
-    password: 'password',
-    deployPath: '/var/www/vhost/path/to/project'
-};
-
-const deployer = new Application(options);
-deployer.deployRelease(() => {
-    console.log('Ok !')
-});
-````
-
-
-### Remove release
-
-````js
-const Application = require('ssh-deploy-release');
-
-const options = {
+const deployer = new Deployer({
     localPath: 'src',
     host: 'my.server.com',
     username: 'username',
     password: 'password',
     deployPath: '/var/www/vhost/path/to/project',
-    allowRemove: true
-};
-
-const deployer = new Application(options);
-deployer.removeRelease(() => {
-    console.log('Ok !')
 });
-````
+
+deployer.deployRelease((error) => {
+    if (!error) {
+        console.log('Ok !');
+    }
+});
+```
 
 
-### Rollback to previous release
-````js
-const Application = require('ssh-deploy-release');
+### Remove release
 
-const options = {
+The [`allowRemove`](#optionsallowremove) option must be enabled.
+
+```js
+const deployer = new Deployer({
     localPath: 'src',
     host: 'my.server.com',
     username: 'username',
     password: 'password',
-    deployPath: '/var/www/vhost/path/to/project'
-};
-
-const deployer = new Application(options);
-deployer.rollbackToPreviousRelease(() => {
-    console.log('Ok !')
+    deployPath: '/var/www/vhost/path/to/project',
+    allowRemove: true,
 });
-````
 
-The previous release will be renamed before updating the symlink of the current version, for example 
+deployer.removeRelease(() => {
+    console.log('Ok !');
+});
+```
+
+
+### Rollback to previous release
+
+```js
+const deployer = new Deployer({
+    localPath: 'src',
+    host: 'my.server.com',
+    username: 'username',
+    password: 'password',
+    deployPath: '/var/www/vhost/path/to/project',
+});
+
+deployer.rollbackToPreviousRelease(() => {
+    console.log('Ok !');
+});
+```
+
+The previous release will be renamed before updating the symlink of the current version, for example
 `2019-01-09-10-53-35-265-UTC` will become
 `2019-01-09-13-46-45-457-UTC_rollback-to_2019-01-09-10-53-35-265-UTC`.
 
-If `rollbackToPreviousRelease` is called several times, the current version 
-will switch between the last two releases. 
-`current date + "_rollbackTo_"`  will be prepended to the release name on each call of 
+If `rollbackToPreviousRelease` is called several times, the current version
+will switch between the last two releases.
+`current date + "_rollback-to_"` will be prepended to the release name on each call of
 `rollbackToPreviousRelease` so be careful not to exceed the size limit of the folder name.
 
 
@@ -117,20 +163,13 @@ will switch between the last two releases.
 Use [grunt-ssh-deploy-release](https://github.com/la-haute-societe/grunt-ssh-deploy-release).
 
 
-### Platform support
-
-You can use this to deploy from any platform supporting Node >= 8 to Linux servers (most UNIX systems should work as well but this hasn't been tested).
-
-Due to how we implemented the deployment process on the remote environment (using shell command execution), supporting Windows would required a lot of specific code, which would make this package harder to maintain. We decided to focus on supporting Linux as its the platform most widely used by hosting providers. 
-
-
 ## Options
 
-ssh-deploy-release uses ssh2 to handle SSH connections.  
+ssh-deploy-release uses [ssh2](https://github.com/mscdex/ssh2) to handle SSH connections.
 The `options` object is forwarded to `ssh2` methods,
-which means you can set all `ssh2` options:
+which means you can set all [`ssh2` connection options](https://github.com/mscdex/ssh2#client-methods).
 
- - [ssh2 documentation](https://github.com/mscdex/ssh2)
+### Connection
 
 #### options.debug
 If `true`, will display all commands.
@@ -155,10 +194,11 @@ Username used to connect to the remote server.
 #### options.password
 Password used to connect to the remote server.
 
-Default: `null`
+Default: `''`
 
 
 #### options.privateKeyFile
+Path of the private key used to connect to the remote server.
 
 Default: `null`
 
@@ -174,10 +214,26 @@ To connect using the machine's ssh-agent. The value must be the path to the ssh-
 `SSH_AUTH_SOCK` environment variable).
 
 
+#### options.readyTimeout
+SSH connection timeout duration (in milliseconds).
+
+Default : `20000`
+
+
+#### options.onKeyboardInteractive
+Callback passed to `ssh2` [client event](https://github.com/mscdex/ssh2#client-events)
+`keyboard-interactive`.
+
+Type: `function (name, descr, lang, prompts, finish)`
+
+
+### Deployment mode
+
 #### options.mode
 `archive` : Deploy an archive and decompress it on the remote server.
 
-`synchronize` : Use *rsync*. Files are synchronized in the `options.synchronized` folder on the remote server.
+`synchronize` : Use *rsync*. Files are synchronized in the [`synchronizedFolder`](#optionssynchronizedfolder)
+folder on the remote server, then copied to the release folder.
 
 Default : `archive`
 
@@ -191,34 +247,54 @@ Default : `tar`
 
 
 #### options.archiveName
-Name of the archive.
+Path of the local archive (absolute, or relative to the current working directory).
+The archive is uploaded to the release folder using its file name, then deleted.
+
+If the archive is created inside [`localPath`](#optionslocalpath), it is automatically excluded from itself.
 
 Default : `release.tar.gz`
 
 
 #### options.deleteLocalArchiveAfterDeployment
-Delete the local archive after the deployment. 
+Delete the local archive after the deployment.
 
 Default : `true`
 
 
-#### options.readyTimeout
-SCP connection timeout duration.
+#### options.compression
+Compression used to deploy files:
 
-Default : `20000`
+- `true`: default compression level
+- `false`: no compression
+- an integer from `0` to `9`: compression level
+
+In archive mode, it sets the compression level of the archive.
+In synchronize mode, it enables the rsync `--compress` flag (and `--compress-level=NUM` for an integer).
+
+Default : `true`
 
 
-#### options.onKeyboardInteractive
-Callback passed to `ssh2` [client event](https://github.com/mscdex/ssh2/blob/v0.8.x/README.md#client-events) 
-`keyboard-interactive`.
+#### options.rsyncOptions
+Additional options for the rsync process (synchronize mode).
 
-Type: `function (name, descr, lang, prompts, finish)`
+- A string is added as-is to the command line, so it may use the shell syntax
+- An array of options is escaped
 
-### Path
+Default : `''`
+
+```js
+rsyncOptions: '--exclude-from="exclude.txt" --checksum'
+// or
+rsyncOptions: ['--exclude-from=my excludes.txt', '--checksum']
+```
+
+
+### Paths
+
 #### options.currentReleaseLink
 Name of the current release symbolic link. Relative to `deployPath`.
 
-Defaut : `www`
+Default : `www`
 
 
 #### options.sharedFolder
@@ -238,22 +314,14 @@ Name of the local folder to deploy.
 
 Default : `www`
 
-⚠ ️In case you need to deploy your whole project directory, do NOT set `localPath`
-to an empty string, `null` or `.`. Use `process.cwd()` to have node generate an 
-absolute path. In addition to this, if you use the [archive mode](#optionsmode),
-don't forget to [exclude](#optionsexclude) the generated archive 
-(you can define its name using [options.archiveName](#optionsarchivename)).
-
-Example:
+> [!WARNING]
+> In case you need to deploy your whole project directory, do NOT set `localPath`
+> to an empty string, `null` or `.`. Use `process.cwd()` to have node generate an
+> absolute path.
 
 ```js
-const Application = require('ssh-deploy-release');
-const process  = require('process');
-
-const deployer = new Application({
+const deployer = new Deployer({
     localPath:   process.cwd(),
-    exclude:     ['release.tar.gz'],
-    archiveName: 'release.tar.gz',
     host:        'my.server.com',
     username:    'username',
     password:    'password',
@@ -268,27 +336,10 @@ Do not specify *currentReleaseLink* (or *www* folder) in this path.
 
 
 #### options.synchronizedFolder
-Name of the remote folder where *rsync* synchronize release.
-Used when `mode` is 'synchronize'.
+Name of the remote folder where *rsync* synchronizes the release.
+Used when `mode` is `synchronize`.
 
-Default : `www`
-
-
-#### options.rsyncOptions
-Additional options for rsync process. 
-
-Default : `''`
-
-````js
-rsyncOptions : '--exclude-from="exclude.txt" --delete-excluded'
-````
-
-
-#### options.compression
-Enable the rsync --compression flag. This can be set to a boolean or
-an integer to explicitly set the compression level (--compress-level=NUM).
-
-Default : `true`
+Default : `synchronized`
 
 
 ### Releases
@@ -298,36 +349,41 @@ Number of releases to keep on the remote server.
 
 Default : `3`
 
+
 #### options.tag
 Name of the release. Must be different for each release.
+Can be a string or a function returning a string.
 
-Default : Use current timestamp.
+Default : the current UTC timestamp (ex: `2026-12-08-15-07-37-272-UTC`).
+
 
 #### options.exclude
 List of paths to **not** deploy.
 
 Paths must be relative to `localPath`.
 
-The format slightly differ depending on the `mode`:
+The format slightly differs depending on the `mode`:
 
-  * *glob* format for `mode: 'archive'`  
-    In order to exclude a folder, you have to explicitly ignore all its descending files using `**`.  
-    For example: `exclude: ['my-folder/**']`  
-    > Read [*glob* documentation](https://github.com/isaacs/node-glob) for more information.
-  * *rsync exclude pattern* format for `mode: 'synchronize'`  
-    In order to exclude a folder, you simply have to list it, all of its descendants will be excluded as well.  
+  * *glob* format for `mode: 'archive'`
+    In order to exclude a folder, use `**`.
+    For example: `exclude: ['my-folder/**']`
+    > Patterns are matched with Node.js [`path.matchesGlob()`](https://nodejs.org/api/path.html#pathmatchesglobpath-pattern).
+    > Wildcards do not match names starting with a dot: use an explicit pattern for them (ex: `**/.git/**`).
+  * *rsync exclude pattern* format for `mode: 'synchronize'`
+    In order to exclude a folder, you simply have to list it, all of its descendants will be excluded as well.
     For example: `exclude: ['my-folder']`
 
-For maximum portability, it's strongly advised to use both syntaxes when excluding folders.  
-For example: `exclude: ['my-folder/**', 'my-folder']` 
+For maximum portability, it's strongly advised to use both syntaxes when excluding folders.
+For example: `exclude: ['my-folder/**', 'my-folder']`
 
 Default : `[]`
 
+
 #### options.share
-List of folders to "share" between releases. A symlink will be created for each item.  
+List of folders to "share" between releases. A symlink will be created for each item.
 Item can be either a string or an object (to specify the mode to set to the symlink target).
 
-````js
+```js
 share: {
     'images': 'assets/images',
     'upload': {
@@ -335,13 +391,14 @@ share: {
         mode:    '777' // Will chmod 777 shared/upload
     }
 }
-````
+```
 
 Keys = Folder to share (relative to `sharedFolder`)
 
 Values = Symlink path  (relative to release folder)
 
 Default : `{}`
+
 
 #### options.create
 List of folders to create on the remote server.
@@ -354,10 +411,12 @@ List of files to make writable on the remote server. (chmod ugo+w)
 
 Default : `[]`
 
+
 #### options.makeExecutable
 List of files to make executable on the remote server. (chmod ugo+x)
 
 Default : `[]`
+
 
 #### options.allowRemove
 If true, the remote release folder can be deleted with `removeRelease` method.
@@ -365,109 +424,108 @@ If true, the remote release folder can be deleted with `removeRelease` method.
 Default: `false`
 
 
+## Callbacks
 
-### Callbacks
-
-##### context object
+### context object
 The following object is passed to `onXXX` callbacks :
-````js
+```js
 {
     // Loaded configuration
     options: { },
-    
+
     // Release
     release: {
          // Current release name
          tag: '2017-01-25-08-40-15-138-UTC',
-         
+
          // Current release path on the remote server
-         path: '/opt/.../releases/2017-01-25-08-40-15-138-UTC',           
+         path: '/opt/.../releases/2017-01-25-08-40-15-138-UTC',
     },
-    
+
     // Logger methods
     logger: {
         // Log fatal error and stop process
         fatal: (message) => {},
-        
+
         // Log 'subhead' message
         subhead: (message) => {},
-        
+
         // Log 'ok' message
         ok: (message) => {},
-        
+
         // Log 'error' message and continue process
         error: (message) => {},
-        
+
         // Log message, only if options.debug is true
         debug: (message) => {},
-        
+
         // Log message
         log: (message) => {},
-        
+
         // Start a spinner and display message
-        // return a stop() 
+        // return a stop()
         startSpinner: (message) => { return {stop: () => {}}},
     },
-    
+
     // Remote server methods
     remote: {
-        // Excute command on the remote server
+        // Execute command on the remote server
         exec: (command, done, showLog) => {},
-        
-        // Excute multiple commands (array) on the remote server
+
+        // Execute multiple commands (array) on the remote server
         execMultiple: (commands, done, showLog) => {},
-        
-        /* 
+
+        /*
          * Upload local src file to target on the remote server.
-         * @param {string} src    The path to the file to upload. 
-         *                        May be either absolute or relative to the current working directory. 
-         * @param {string} target The path of the uploaded file on the remote server. 
+         * @param {string} src    The path to the file to upload.
+         *                        May be either absolute or relative to the current working directory.
+         * @param {string} target The path of the uploaded file on the remote server.
          *                        Must include the filename. The full directory hierarchy to the target must already exist.
          *                        May be either absolute or relative to the remote user home directory.
          *                        We strongly encourage you to use `options.deployPath` in your target path to produce an absolute path.
          */
         upload: (src, target, done) => {},
-        
+
         // Create a symbolic link on the remote server
         createSymboliclink: (target, link, done) => {},
-        
+
         // Chmod path on the remote server
         chmod: (path, mode, done) => {},
-        
+
         // Create folder on the remote server
         createFolder: (path, done) => {},
     }
 }
-````
+```
 
-##### Examples
+### Examples
 *onBeforeDeploy, onBeforeLink, onAfterDeploy, onBeforeRollback, onAfterRollback options.*
 
-###### Single command executed on remote
+#### Single command executed on remote
 
-````js
+```js
 onAfterDeploy: 'apachectl graceful'
-````
+```
 
 **Or** with a function :
 
-````js
+```js
 onBeforeLink: context => `chgrp -R www ${context.release.path}`
-````
+```
 
 
-###### List of commands executed on remote
+#### List of commands executed on remote
 
-````js
+```js
 onAfterDeploy: [
     'do something on the remote server',
     'and another thing'
 ]
-````
+```
 
 **Or** with a function :
 
-````js
+```js
 onBeforeLink: (context) => {
     context.logger.subhead('Fine tuning permissions on newly deployed release');
     return [
@@ -475,27 +533,25 @@ onBeforeLink: (context) => {
         `chmod g+w ${context.release.path}/some/path/that/needs/to/be/writable/by/www/group`,
     ];
 }
-````
+```
 
 
-###### Custom callback
+#### Custom callback
 
-````js
+```js
 onAfterDeploy: context => {
-  return Promise((resolve, reject) => {
-    setTimeout(function () {
-      // Do something
-      resolve();
-    }, 5000);
-  });
+    return new Promise((resolve, reject) => {
+        setTimeout(function () {
+            // Do something
+            resolve();
+        }, 5000);
+    });
 }
-````
+```
 
 
-
-
-#### options.onBeforeConnect
-Executed before connecting to the SSH server to let you initiate a custom 
+### options.onBeforeConnect
+Executed before connecting to the SSH server to let you initiate a custom
 connection. It must return a ssh2 Client instance, and call `onReady` when that
 connection is ready.
 
@@ -503,116 +559,143 @@ Type: `function(context, onReady, onError, onClose): Client`
 
 Example: SSH jumps (connecting to your deployment server through a bastion)
 
-````js
-onBeforeConnect: (context, onReady, onError, onClose) => {
-  const bastion = new Client();
-  const connection = new Client();
+```js
+import { Client } from 'ssh2';
 
-  bastion.on('error', onError);
-  bastion.on('close', onClose);
-  bastion.on('ready', () => {
-    bastion.forwardOut(
-      '127.0.0.1',
-      12345,
-      'www.example.com',
-      22,
-      (err, stream) => {
-        if (err) {
-          context.logger.fatal(`Error connection to the bastion: ${err}`);
-          bastion.end();
-          onClose();
-          return;
-        }
+const options = {
+    // ...
+    onBeforeConnect: (context, onReady, onError, onClose) => {
+        const bastion = new Client();
+        const connection = new Client();
 
-        connection.connect({
-          sock: stream,
-          user: 'www-user',
-          password: 'www-password',
+        bastion.on('error', onError);
+        bastion.on('close', onClose);
+        bastion.on('ready', () => {
+            bastion.forwardOut(
+                '127.0.0.1',
+                12345,
+                'www.example.com',
+                22,
+                (err, stream) => {
+                    if (err) {
+                        context.logger.fatal(`Error connection to the bastion: ${err}`);
+                        bastion.end();
+                        onClose();
+                        return;
+                    }
+
+                    connection.connect({
+                        sock: stream,
+                        user: 'www-user',
+                        password: 'www-password',
+                    });
+                }
+            );
         });
-      }
-    );
-  });
 
-  connection.on('error', (err) => {
-    context.logger.error(err);
-    bastion.end();
-  });
-  connection.on('close', () => {
-    bastion.end();
-  });
-  connection.on('ready', onReady);
+        connection.on('error', (err) => {
+            context.logger.error(err);
+            bastion.end();
+        });
+        connection.on('close', () => {
+            bastion.end();
+        });
+        connection.on('ready', onReady);
 
-  bastion.connect({
-    host: 'bastion.example.com',
-    user: 'bastion-user',
-    password: 'bastion-password',
-  });
+        bastion.connect({
+            host: 'bastion.example.com',
+            user: 'bastion-user',
+            password: 'bastion-password',
+        });
 
-  return connection;
-}
-````
+        return connection;
+    },
+};
+```
 
-#### options.onBeforeDeploy
+### options.onBeforeDeploy
 Executed before deployment.
 
-Type: `string | string[] | function(context, done): Promise | undefined`
+Type: `string | string[] | function(context, done): Promise | string | string[] | undefined`
 
 
-#### options.onBeforeLink
+### options.onBeforeLink
 Executed before symlink creation.
 
-Type: `string | string[] | function(context, done): Promise | undefined`
+Type: `string | string[] | function(context, done): Promise | string | string[] | undefined`
 
 
-#### options.onAfterDeploy
+### options.onAfterDeploy
 Executed after deployment.
 
-Type: `string | string[] | function(context, done): Promise | undefined`
+Type: `string | string[] | function(context, done): Promise | string | string[] | undefined`
 
 
-#### options.onBeforeRollback
-Executed before rollback to previous release. 
+### options.onBeforeRollback
+Executed before rollback to previous release.
 
-Type: `string | string[] | function(context, done): Promise | undefined`
-
-
-#### options.onAfterRollback
-Executed after rollback to previous release. 
-
-Type: `string | string[] | function(context, done): Promise | undefined`
+Type: `string | string[] | function(context, done): Promise | string | string[] | undefined`
 
 
+### options.onAfterRollback
+Executed after rollback to previous release.
+
+Type: `string | string[] | function(context, done): Promise | string | string[] | undefined`
+
+
+> [!NOTE]
+> Functions calling the `done` callback (instead of returning a Promise) and the `onXXXExecute` options are deprecated
+> and will be removed in a future release.
 
 
 ## Known issues
- 
+
 ### Command not found or not executed
 
-A command on a callback method is not executed or not found. 
-Try to add `set -i && source ~/.bashrc &&` before your commmand : 
+A command on a callback method is not executed or not found.
+Try to add `set -i && source ~/.bashrc &&` before your command :
 
-````
-onAfterDeploy:[
+```js
+onAfterDeploy: [
     'set -i && source ~/.bashrc && my command'
 ]
-````
+```
 
 See this issue : https://github.com/mscdex/ssh2/issues/77
 
 
+### Host key verification
+
+The host key of the remote server is not verified (`StrictHostKeyChecking=no` in synchronize mode).
+Use the [`hostVerifier` ssh2 option](https://github.com/mscdex/ssh2#client-methods) to verify it in archive mode.
+
 
 ## Contributing
 
-````bash
-# Build (with Babel)
-npm run build
+Issues and pull requests are welcome on [GitHub](https://github.com/la-haute-societe/ssh-deploy-release).
 
-# Build + watch (with Babel)
-npm run build -- --watch
+```sh
+# Install dependencies
+npm install
 
-# Launch tests (Mocha + SinonJS)
+# Launch unit tests (Node.js test runner + Sinon.JS)
 npm test
 
-# Launch tests + watch (Mocha + SinonJS)
+# Launch unit tests + watch
 npm test -- --watch
-````
+
+# Launch end-to-end tests against a real SSH server (requires Docker)
+npm run test:e2e
+```
+
+The source code is published as-is (native ES modules, no build step).
+
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+
+## License
+
+[MIT](LICENSE) © [La Haute Société](https://www.lahautesociete.com)

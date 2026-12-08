@@ -1,13 +1,11 @@
-const moment    = require('moment');
-const extend    = require('extend');
-const timestamp = moment().utc().format('YYYY-MM-DD-HH-mm-ss-SSS-UTC');
+const timestamp = new Date().toISOString().replace(/[T:.]/g, '-').replace('Z', '-UTC');
 
 
 /**
  * Options
  * @type {Options}
  */
-module.exports = class Options{
+export default class Options {
 
     static defaultOptions() {
         return {
@@ -19,12 +17,6 @@ module.exports = class Options{
 
             // Archive type : 'zip' or 'tar'
             archiveType: 'tar',
-            gzip: {
-                gzip: true,
-                gzipOptions: {
-                    level: 5
-                }
-            },
             deleteLocalArchiveAfterDeployment: true,
 
             // SSH / SCP connection
@@ -43,6 +35,8 @@ module.exports = class Options{
             deployPath: '',
             synchronizedFolder: 'synchronized',
             rsyncOptions: '',
+
+            // Compression (rsync and archive) : boolean or level (0-9)
             compression: true,
 
             // Release
@@ -80,14 +74,17 @@ module.exports = class Options{
 
     /**
      * Return configuration
-     * merge default prop
+     * merge default prop (undefined values are ignored)
      */
     constructor(appOptions) {
-        this.options = extend(
-            {},
-            Options.defaultOptions(),
-            appOptions
+        const definedAppOptions = Object.fromEntries(
+            Object.entries(appOptions || {}).filter(([, value]) => value !== undefined)
         );
+
+        this.options = {
+            ...Options.defaultOptions(),
+            ...definedAppOptions,
+        };
         this.options = this.manageAlias(this.options);
     }
 
@@ -107,4 +104,4 @@ module.exports = class Options{
 
         return options;
     }
-};
+}

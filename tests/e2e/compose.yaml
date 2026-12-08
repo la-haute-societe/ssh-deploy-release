@@ -1,0 +1,26 @@
+# End-to-end tests: a real SSH server and a Node.js runner
+# Usage: npm run test:e2e
+
+x-credentials: &credentials
+  # Contains special characters on purpose (see #25)
+  DEPLOY_PASSWORD: "p@ss'w\"o)r(d $$!#&;|<>"
+
+services:
+  server:
+    build: server
+    environment: *credentials
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
+      interval: 1s
+      retries: 30
+
+  runner:
+    build:
+      context: ../..
+      dockerfile: tests/e2e/runner/Dockerfile
+    environment:
+      <<: *credentials
+      DEPLOY_HOST: server
+    depends_on:
+      server:
+        condition: service_healthy

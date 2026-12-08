@@ -1,27 +1,28 @@
-import { describe, it } from 'mocha';
-import { assert } from 'chai';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import sinon from 'sinon';
 
-import Deployer from '../src/ssh-deploy-release';
-import Options from '../src/Options';
-import Release from '../src/Release';
+import Deployer from '../src/ssh-deploy-release.js';
+import Options from '../src/Options.js';
+import Release from '../src/Release.js';
 
 
 describe('API', function () {
 
     it('should have deployRelease method', function () {
         let deployer = new Deployer({});
-        assert.property(deployer, 'deployRelease');
+        assert.ok('deployRelease' in deployer);
     });
 
     it('should have removeRelease method', function () {
         let deployer = new Deployer({});
-        assert.property(deployer, 'removeRelease');
+        assert.ok('removeRelease' in deployer);
     });
 
     it('should have rollbackToPreviousRelease method', function () {
         let deployer = new Deployer({});
-        assert.property(deployer, 'rollbackToPreviousRelease');
+        assert.ok('rollbackToPreviousRelease' in deployer);
     });
 });
 
@@ -30,14 +31,14 @@ describe('Options', function () {
     it('should set default options', function () {
         let deployer       = new Deployer({});
         let defaultOptions = Options.defaultOptions();
-        assert.deepEqual(deployer.options, defaultOptions);
+        assert.deepStrictEqual(deployer.options, defaultOptions);
     });
 
     it('should override default options', function () {
         let deployer = new Deployer({
             debug: true
         });
-        assert.equal(deployer.options.debug, true);
+        assert.strictEqual(deployer.options.debug, true);
     });
 });
 
@@ -45,15 +46,15 @@ describe('Release', function () {
 
     it('should instance release object', function () {
         let deployer = new Deployer({});
-        assert.property(deployer, 'release');
-        assert.instanceOf(deployer.release, Release);
+        assert.ok('release' in deployer);
+        assert.ok(deployer.release instanceof Release);
     });
 
     it('should have a tag (string)', function () {
         let deployer = new Deployer({
             tag: 'test'
         });
-        assert.equal(deployer.release.tag, 'test');
+        assert.strictEqual(deployer.release.tag, 'test');
     });
 
     it('should have a tag (function)', function () {
@@ -62,14 +63,14 @@ describe('Release', function () {
                 return 'test'
             }
         });
-        assert.equal(deployer.release.tag, 'test');
+        assert.strictEqual(deployer.release.tag, 'test');
     });
 
     it('should have a tag even if not defined', function () {
         let deployer = new Deployer({
             tag: ''
         });
-        assert.notEqual(deployer.release.tag, '');
+        assert.notStrictEqual(deployer.release.tag, '');
     });
 
     it('should have a path', function () {
@@ -78,13 +79,13 @@ describe('Release', function () {
             releaseFolder: 'releaseFolder',
             tag: 'tag'
         });
-        assert.equal(deployer.release.path, 'deployPath/releases/tag');
+        assert.strictEqual(deployer.release.path, 'deployPath/releases/tag');
     });
 });
 
 describe('Deploy - Tasks', function () {
 
-    it('should call all required tasks', function (done) {
+    it('should call all required tasks', function (t, done) {
         const requiredTasks = [
             'onBeforeDeployTask',
             'onBeforeDeployExecuteTask',
@@ -121,7 +122,7 @@ describe('Deploy - Tasks', function () {
 
         deployer.deployRelease(() => {
             stubs.forEach(stub => {
-                assert(stub.stub.called, stub.name + ' method not called');
+                assert.ok(stub.stub.called, stub.name + ' method not called');
                 stub.stub.restore();
             });
             done();
@@ -132,7 +133,7 @@ describe('Deploy - Tasks', function () {
 
 describe('Remove release - Tasks', function () {
 
-    it('should call all required tasks', function (done) {
+    it('should call all required tasks', function (t, done) {
         const requiredTasks = [
             'onBeforeConnectTask',
             'connectToRemoteTask',
@@ -152,7 +153,7 @@ describe('Remove release - Tasks', function () {
 
         deployer.removeRelease(() => {
             stubs.forEach(stub => {
-                assert(stub.stub.called, stub.name + ' method not called');
+                assert.ok(stub.stub.called, stub.name + ' method not called');
                 stub.stub.restore();
             });
             done();
@@ -163,7 +164,7 @@ describe('Remove release - Tasks', function () {
 
 describe('Remove release - Tasks', function () {
 
-    it('should fail if removing is not allowed', function (done) {
+    it('should fail if removing is not allowed', function (t, done) {
         const forbiddenTasks = [
             'onBeforeConnectTask',
             'connectToRemoteTask',
@@ -185,12 +186,13 @@ describe('Remove release - Tasks', function () {
 
         deployer.removeRelease(() => {
             stubs.forEach(stub => {
-                assert(!stub.stub.called, stub.name + ' method called');
+                assert.ok(!stub.stub.called, stub.name + ' method called');
                 stub.stub.restore();
             });
 
             const message = 'Removing is not allowed on this environment. Aborting…';
-            assert(consoleWarnSpy.calledWith(message), `console.warn('${message}') not called`);
+            assert.ok(consoleWarnSpy.calledWith(message), `console.warn('${message}') not called`);
+            consoleWarnSpy.restore();
             done();
         });
     });
@@ -199,7 +201,7 @@ describe('Remove release - Tasks', function () {
 
 describe('RollbackToPreviousRelease - Tasks', function () {
 
-    it('should call all required tasks', function (done) {
+    it('should call all required tasks', function (t, done) {
         const requiredTasks = [
             'onBeforeConnectTask',
             'connectToRemoteTask',
@@ -225,7 +227,7 @@ describe('RollbackToPreviousRelease - Tasks', function () {
 
         deployer.rollbackToPreviousRelease(() => {
             stubs.forEach(stub => {
-                assert(stub.stub.called, stub.name + ' method not called');
+                assert.ok(stub.stub.called, stub.name + ' method not called');
                 stub.stub.restore();
             });
             done();
@@ -242,7 +244,7 @@ describe('Deploy - Middleware callbacks', function () {
         'onAfterDeploy',
         'onAfterRollback',
     ].forEach(taskName => {
-        it('should call ' + taskName + ' middleware callback', function (done) {
+        it('should call ' + taskName + ' middleware callback', function (t, done) {
             const spy         = sinon.spy(function (context, done) {
                 done();
             });
@@ -251,7 +253,7 @@ describe('Deploy - Middleware callbacks', function () {
             const deployer    = new Deployer(options);
 
             deployer[taskName + 'Task'](() => {
-                assert(spy.calledOnce, taskName + 'callback not called once');
+                assert.ok(spy.calledOnce, taskName + 'callback not called once');
                 done();
             });
         });
@@ -265,12 +267,12 @@ describe('Deploy - Middleware callbacks', function () {
         'onAfterRollbackExecute',
     ].forEach(taskName => {
 
-        it('should call ' + taskName + ' middleware callback - no command', function (done) {
+        it('should call ' + taskName + ' middleware callback - no command', function (t, done) {
             const deployer = new Deployer();
             deployer[taskName + 'Task'](done);
         });
 
-        it('should call ' + taskName + ' middleware callback - function return no command', function (done) {
+        it('should call ' + taskName + ' middleware callback - function return no command', function (t, done) {
             const spy = sinon.spy(function (context) {
                 return [];
             });
@@ -279,12 +281,12 @@ describe('Deploy - Middleware callbacks', function () {
             options[taskName] = spy;
             const deployer    = new Deployer(options);
             deployer[taskName + 'Task'](() => {
-                assert(spy.calledOnce);
+                assert.ok(spy.calledOnce);
                 done();
             });
         });
 
-        it('should call ' + taskName + ' middleware callback - function return command', function (done) {
+        it('should call ' + taskName + ' middleware callback - function return command', function (t, done) {
             let options       = {};
             options[taskName] = function (context) {
                 return ['first'];
@@ -292,72 +294,71 @@ describe('Deploy - Middleware callbacks', function () {
             const deployer    = new Deployer(options);
             deployer.logger.setEnabled(false);
 
-            const stub = sinon.stub(deployer.remote, 'exec');
+            const stub = sinon.stub(deployer.remote, 'exec').yields();
 
             deployer[taskName + 'Task'](() => {
                 done();
             });
-            stub.callArg(1);
         });
 
-        it('should call ' + taskName + ' middleware callback -  array command', function (done) {
+        it('should call ' + taskName + ' middleware callback -  array command', function (t, done) {
             let options       = {};
             options[taskName] = ['first'];
             const deployer    = new Deployer(options);
             deployer.logger.setEnabled(false);
 
-            const stub = sinon.stub(deployer.remote, 'exec');
+            const stub = sinon.stub(deployer.remote, 'exec').yields();
 
             deployer[taskName + 'Task'](() => {
                 done();
             });
-            stub.callArg(1);
         });
     });
 });
 
 describe('Deploy - archive', function () {
 
-    it('should instanciate Archiver', function (done) {
+    it('should instanciate Archiver', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'archive'
         });
         deployer.logger.setEnabled(false);
 
-        let spy = sinon.spy(deployer, 'createArchiver');
+        let stub = sinon.stub(deployer, 'createArchiver').returns({
+            compress: onSuccess => onSuccess('1 KiB'),
+        });
 
         deployer.compressReleaseTask(() => {
-            assert(spy.called, 'Archive mode should create archive');
+            assert.ok(stub.called, 'Archive mode should create archive');
             done();
         })
     });
 
-    it('should upload archive', function (done) {
+    it('should upload archive', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'archive'
         });
         deployer.logger.setEnabled(false);
 
-        let stub = sinon.stub(deployer.remote, 'upload');
+        let stub = sinon.stub(deployer.remote, 'upload').yields();
 
         deployer.uploadArchiveTask(() => {
-            assert(stub.called, 'Archive mode should upload archive');
+            assert.ok(stub.called, 'Archive mode should upload archive');
             done();
         });
 
-        stub.callArg(2);
     });
 
-    it('should decompress archive on remote', function (done) {
+    it('should decompress archive on remote', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'archive'
         });
         deployer.logger.setEnabled(false);
 
-        let stub = sinon.stub(deployer.remote, 'exec');
+        let stub = sinon.stub(deployer.remote, 'exec').yields();
 
         stub.onCall(0).callsArg(1);
         stub.onCall(1).callsArg(1);
@@ -369,7 +370,7 @@ describe('Deploy - archive', function () {
 });
 
 describe('Deploy - synchronize', function () {
-    it('should not instanciate Archiver', function (done) {
+    it('should not instanciate Archiver', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'synchronize'
@@ -379,29 +380,28 @@ describe('Deploy - synchronize', function () {
         let spy = sinon.spy(deployer, 'createArchiver');
 
         deployer.compressReleaseTask(() => {
-            assert(spy.notCalled, 'Synchronize mode should not compress archive');
+            assert.ok(spy.notCalled, 'Synchronize mode should not compress archive');
             done();
         })
     });
 
-    it('should not upload archive', function (done) {
+    it('should not upload archive', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'synchronize'
         });
         deployer.logger.setEnabled(false);
 
-        let stub = sinon.stub(deployer.remote, 'upload');
+        let stub = sinon.stub(deployer.remote, 'upload').yields();
 
         deployer.uploadArchiveTask(() => {
-            assert(stub.notCalled, 'Synchronize mode should not upload archive');
+            assert.ok(stub.notCalled, 'Synchronize mode should not upload archive');
             done();
         });
 
-        stub.callArg(2);
     });
 
-    it('should not decompress archive on remote', function (done) {
+    it('should not decompress archive on remote', function (t, done) {
 
         const deployer = new Deployer({
             mode: 'synchronize'
@@ -411,7 +411,7 @@ describe('Deploy - synchronize', function () {
         let stub = sinon.spy(deployer.remote, 'exec');
 
         deployer.decompressArchiveOnRemoteTask(() => {
-            assert(stub.notCalled, 'Synchronize mode should not decompress archive on remote');
+            assert.ok(stub.notCalled, 'Synchronize mode should not decompress archive on remote');
             done();
         });
     });
@@ -419,18 +419,17 @@ describe('Deploy - synchronize', function () {
 
 describe('Deploy - Shared symlinks', function () {
 
-    it('should not create shared symlinks', function (done) {
+    it('should not create shared symlinks', function (t, done) {
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink');
+        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink').yields();
 
         deployer.updateSharedSymbolicLinkOnRemoteTask(() => {
-            assert(createSymboliclinkStub.notCalled, 'Should call Remote.createSymboliclink method');
+            assert.ok(createSymboliclinkStub.notCalled, 'Should call Remote.createSymboliclink method');
             done();
         });
 
-        createSymboliclinkStub.callArg(2);
     });
 
 
@@ -451,26 +450,25 @@ describe('Deploy - Shared symlinks', function () {
             }
         },
     ].forEach(config => {
-        it('should create shared symlinks', function (done) {
+        it('should create shared symlinks', function (t, done) {
 
             const deployer = new Deployer(config);
             deployer.logger.setEnabled(false);
 
-            const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink');
-            const chmodStub              = sinon.stub(deployer.remote, 'chmod');
+            const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink').yields();
+            const chmodStub              = sinon.stub(deployer.remote, 'chmod').yields();
 
             deployer.updateSharedSymbolicLinkOnRemoteTask(() => {
-                assert(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
-                assert(chmodStub.notCalled, 'Should not call Remote.chmod method');
+                assert.ok(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
+                assert.ok(chmodStub.notCalled, 'Should not call Remote.chmod method');
                 done();
             });
 
-            createSymboliclinkStub.callArg(2);
         });
     });
 
 
-    it('should create shared symlinks and set chmod', function (done) {
+    it('should create shared symlinks and set chmod', function (t, done) {
 
         const deployer = new Deployer({
             share: {
@@ -482,199 +480,302 @@ describe('Deploy - Shared symlinks', function () {
         });
         deployer.logger.setEnabled(false);
 
-        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink');
-        const chmodStub              = sinon.stub(deployer.remote, 'chmod');
+        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink').yields();
+        const chmodStub              = sinon.stub(deployer.remote, 'chmod').yields();
 
         deployer.updateSharedSymbolicLinkOnRemoteTask(() => {
-            assert(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
-            assert(chmodStub.called, 'Should call Remote.chmod method');
+            assert.ok(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
+            assert.ok(chmodStub.called, 'Should call Remote.chmod method');
             done();
         });
 
-        createSymboliclinkStub.callArg(2);
-        chmodStub.callArg(2);
     });
 
 });
 
 describe('Deploy - create folder', function () {
-    it('should not create folder on remote', function (done) {
+    it('should not create folder on remote', function (t, done) {
 
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const createFolderStub = sinon.stub(deployer.remote, 'createFolder');
+        const createFolderStub = sinon.stub(deployer.remote, 'createFolder').yields();
 
         deployer.createFolderTask(() => {
-            assert(createFolderStub.notCalled, 'Should not call Remote.createFolder method');
+            assert.ok(createFolderStub.notCalled, 'Should not call Remote.createFolder method');
             done();
         });
 
-        createFolderStub.callArg(1);
     });
 
-    it('should create folder on remote', function (done) {
+    it('should create folder on remote', function (t, done) {
 
         const deployer = new Deployer({
             create: ['test']
         });
         deployer.logger.setEnabled(false);
 
-        const createFolderStub = sinon.stub(deployer.remote, 'createFolder');
+        const createFolderStub = sinon.stub(deployer.remote, 'createFolder').yields();
 
         deployer.createFolderTask(() => {
-            assert(createFolderStub.called, 'Should call Remote.createFolder method');
+            assert.ok(createFolderStub.called, 'Should call Remote.createFolder method');
             done();
         });
 
-        createFolderStub.callArg(1);
     });
 });
 
 describe('Deploy - make writable folder', function () {
-    it('should not make writable folder on remote', function (done) {
+    it('should not make writable folder on remote', function (t, done) {
 
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const chmodStub = sinon.stub(deployer.remote, 'chmod');
+        const chmodStub = sinon.stub(deployer.remote, 'chmod').yields();
 
         deployer.makeDirectoriesWritableTask(() => {
-            assert(chmodStub.notCalled, 'Should not call Remote.chmod method');
+            assert.ok(chmodStub.notCalled, 'Should not call Remote.chmod method');
             done();
         });
 
-        chmodStub.callArg(2);
     });
 
-    it('should make writable folder on remote', function (done) {
+    it('should make writable folder on remote', function (t, done) {
 
         const deployer = new Deployer({
             makeWritable: ['test']
         });
         deployer.logger.setEnabled(false);
 
-        const chmodStub = sinon.stub(deployer.remote, 'chmod');
+        const chmodStub = sinon.stub(deployer.remote, 'chmod').yields();
 
         deployer.makeDirectoriesWritableTask(() => {
-            assert(chmodStub.called, 'Should call Remote.chmod method');
+            assert.ok(chmodStub.called, 'Should call Remote.chmod method');
             done();
         });
 
-        chmodStub.callArg(2);
     });
 
 });
 
 describe('Deploy - make file executable', function () {
-    it('should not make file executable on remote', function (done) {
+    it('should not make file executable on remote', function (t, done) {
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const execStub = sinon.stub(deployer.remote, 'exec');
+        const execStub = sinon.stub(deployer.remote, 'exec').yields();
 
         deployer.makeFilesExecutableTask(() => {
-            assert(execStub.notCalled, 'Should not call Remote.exec method');
+            assert.ok(execStub.notCalled, 'Should not call Remote.exec method');
             done();
         });
 
-        execStub.callArg(1);
     });
 
-    it('should make file executable on remote', function (done) {
+    it('should make file executable on remote', function (t, done) {
         const deployer = new Deployer({
             makeExecutable: ['test']
         });
         deployer.logger.setEnabled(false);
 
-        const execStub = sinon.stub(deployer.remote, 'exec');
+        const execStub = sinon.stub(deployer.remote, 'exec').yields();
 
         deployer.makeFilesExecutableTask(() => {
-            assert(execStub.called, 'Should call Remote.exec method');
+            assert.ok(execStub.called, 'Should call Remote.exec method');
             done();
         });
 
-        execStub.callArg(1);
     });
 });
 
 describe('Deploy - update current symlink', function () {
-    it('should update current symlink on remote', function (done) {
+    it('should update current symlink on remote', function (t, done) {
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink');
+        const createSymboliclinkStub = sinon.stub(deployer.remote, 'createSymboliclink').yields();
 
         deployer.updateCurrentSymbolicLinkOnRemoteTask(() => {
-            assert(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
+            assert.ok(createSymboliclinkStub.called, 'Should call Remote.createSymboliclink method');
             done();
         });
 
-        createSymboliclinkStub.callArg(2);
     });
 });
 
 describe('Clean up on remote', function () {
-    it('should clean up releases on remote', function (done) {
+    it('should clean up releases on remote', function (t, done) {
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const removeOldFoldersStub = sinon.stub(deployer.remote, 'removeOldFolders');
+        const removeOldFoldersStub = sinon.stub(deployer.remote, 'removeOldFolders').yields();
 
         deployer.remoteCleanupTask(() => {
-            assert(removeOldFoldersStub.called, 'Should call Remote.removeOldFolders method');
+            assert.ok(removeOldFoldersStub.called, 'Should call Remote.removeOldFolders method');
             done();
         });
 
-        removeOldFoldersStub.callArg(2);
     });
 });
 
 describe('Delete local archive', function () {
-    it('should delete local archive', function (done) {
+    it('should delete local archive', function (t, done) {
         const deployer = new Deployer();
         deployer.logger.setEnabled(false);
 
-        const fs         = require('fs');
         const unlinkStub = sinon.stub(fs, 'unlinkSync');
 
         deployer.deleteLocalArchiveTask(() => {
-            assert(unlinkStub.called, 'Should call fs.unlink method');
+            assert.ok(unlinkStub.called, 'Should call fs.unlink method');
             unlinkStub.restore();
             done();
         });
     });
 
-    it('should not delete local archive on synchronize mode', function (done) {
+    it('should not delete local archive on synchronize mode', function (t, done) {
         const deployer = new Deployer({
             mode: 'synchronize'
         });
         deployer.logger.setEnabled(false);
 
-        const fs         = require('fs');
         const unlinkStub = sinon.stub(fs, 'unlinkSync');
 
         deployer.deleteLocalArchiveTask(() => {
-            assert(unlinkStub.notCalled, 'Should call fs.unlink method');
+            assert.ok(unlinkStub.notCalled, 'Should call fs.unlink method');
             unlinkStub.restore();
             done();
         });
     });
 
-    it('should not delete local archive on synchronize mode', function (done) {
+    it('should not delete local archive on synchronize mode', function (t, done) {
         const deployer = new Deployer({
             mode: 'archive',
             deleteLocalArchiveAfterDeployment: false,
         });
         deployer.logger.setEnabled(false);
 
-        const fs         = require('fs');
         const unlinkStub = sinon.stub(fs, 'unlinkSync');
 
         deployer.deleteLocalArchiveTask(() => {
-            assert(unlinkStub.notCalled, 'Should call fs.unlink method');
+            assert.ok(unlinkStub.notCalled, 'Should call fs.unlink method');
             unlinkStub.restore();
             done();
         });
+    });
+});
+
+describe('Options - defaults and aliases', function () {
+
+    it('should use an UTC timestamp as default tag', function () {
+        assert.match(Options.defaultOptions().tag, /^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}-UTC$/);
+    });
+
+    it('should ignore undefined options', function () {
+        const deployer = new Deployer({ password: undefined, port: 2222 });
+        assert.strictEqual(deployer.options.password, '');
+        assert.strictEqual(deployer.options.port, 2222);
+    });
+
+    it('should support the makeWriteable alias', function () {
+        const deployer = new Deployer({ makeWriteable: ['cache'] });
+        assert.deepStrictEqual(deployer.options.makeWritable, ['cache']);
+    });
+});
+
+describe('Error handling', function () {
+
+    it('should pass task errors to the callback and close the connection', function (t, done) {
+        const deployer = new Deployer();
+        deployer.logger.setEnabled(false);
+
+        const end = sinon.stub();
+        deployer.remote.connection = { end };
+        sinon.stub(deployer, 'onBeforeConnectTask').yields();
+        sinon.stub(deployer, 'connectToRemoteTask').yields();
+        sinon.stub(deployer, 'onBeforeRollbackTask').yields();
+        sinon.stub(deployer, 'onBeforeRollbackExecuteTask').yields();
+        sinon.stub(deployer, 'populatePenultimateReleaseNameTask').yields('No previous release to rollback to');
+        const renameStub = sinon.stub(deployer, 'renamePenultimateReleaseTask').yields();
+
+        deployer.rollbackToPreviousRelease(error => {
+            assert.strictEqual(error, 'No previous release to rollback to');
+            assert.ok(end.calledOnce, 'The connection should be closed');
+            assert.ok(renameStub.notCalled, 'Next tasks should not be executed');
+            done();
+        });
+    });
+
+    it('should pass null to the callback on success', function (t, done) {
+        const deployer = new Deployer({ allowRemove: true });
+
+        for (const task of ['onBeforeConnectTask', 'connectToRemoteTask', 'removeReleaseTask', 'closeConnectionTask']) {
+            sinon.stub(deployer, task).yields();
+        }
+
+        deployer.removeRelease(error => {
+            assert.strictEqual(error, null);
+            done();
+        });
+    });
+
+    it('should call the rename callback only once on error', function () {
+        const deployer = new Deployer();
+        deployer.logger.setEnabled(false);
+        deployer.penultimateReleaseName = 'previous';
+
+        sinon.stub(deployer.remote, 'exec').yields(new Error('mv failed'));
+        const done = sinon.stub();
+
+        deployer.renamePenultimateReleaseTask(done);
+
+        assert.ok(done.calledOnce);
+        assert.ok(done.firstCall.args[0] instanceof Error);
+    });
+
+    it('should fail when onBeforeConnect is not a function', function (t, done) {
+        const deployer = new Deployer({ onBeforeConnect: 'not a function' });
+
+        deployer.onBeforeConnectTask(error => {
+            assert.match(error.message, /onBeforeConnect must be a function/);
+            done();
+        });
+    });
+
+    it('should stop when the compression fails', function () {
+        const deployer = new Deployer({ mode: 'archive' });
+        deployer.logger.setEnabled(false);
+
+        const fatalStub = sinon.stub(deployer.logger, 'fatal');
+        sinon.stub(deployer, 'createArchiver').returns({
+            compress: (onSuccess, onError) => onError(new Error('disk full')),
+        });
+        const done = sinon.stub();
+
+        deployer.compressReleaseTask(done);
+        fatalStub.restore();
+
+        assert.ok(fatalStub.calledOnce);
+        assert.match(fatalStub.firstCall.args[0], /disk full/);
+        assert.ok(done.notCalled);
+    });
+
+    it('should pass the compression level to the archiver', function () {
+        const deployer = new Deployer({ mode: 'archive', compression: 9 });
+        deployer.logger.setEnabled(false);
+
+        const createArchiverSpy = sinon.stub(deployer, 'createArchiver').returns({ compress: onSuccess => onSuccess('1 KiB') });
+        deployer.compressReleaseTask(() => {});
+
+        assert.strictEqual(createArchiverSpy.firstCall.args[4], 9);
+    });
+});
+
+describe('Module', function () {
+
+    it('should be usable with require() from CommonJS', async function () {
+        const { createRequire } = await import('node:module');
+        const require           = createRequire(import.meta.url);
+
+        assert.strictEqual(require('../src/ssh-deploy-release.js'), Deployer);
     });
 });

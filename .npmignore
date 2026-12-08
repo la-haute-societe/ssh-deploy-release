@@ -1,9 +1,0 @@
-node_modules
-npm-debug.log
-.idea
-yarn.lock
-release.tar.gz
-release.zip
-src/
-tests/
-.git*

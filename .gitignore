@@ -1,14 +1,10 @@
+# IDE
 /.idea
 
-# MPM
+# NPM
 /node_modules
 /npm-debug.log
 
 # Test files
 /release.tar.gz
 /release.zip
-
-/tests/e2e/server-config.js
-
-# Transpiled files
-/dist/*

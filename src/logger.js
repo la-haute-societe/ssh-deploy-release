@@ -1,6 +1,6 @@
-const chalk = require('chalk');
-const os    = require('os');
-const ora   = require('ora');
+import chalk from 'chalk';
+import os    from 'node:os';
+import ora   from 'ora';
 
 
 let debug   = false;
@@ -113,7 +113,7 @@ function startSpinner(message) {
 }
 
 
-module.exports = {
+export default {
     fatal: logFatal,
     subhead: logSubhead,
     log: log,
